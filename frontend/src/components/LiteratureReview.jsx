@@ -1,4 +1,6 @@
 import React from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import './LiteratureReview.css';
 
 const SECTION_COLORS = {
@@ -13,8 +15,7 @@ const SECTION_COLORS = {
 function parseSections(text) {
   if (!text) return [];
 
-  // Match **N. Title** or **Title** patterns
-  const sectionRegex = /\*\*(?:\d+\.\s*)?(.*?)\*\*/g;
+  const sectionRegex = /^[ \t]*(?:#{1,3}[ \t]+(?:\*\*)?|\*\*)(?:\d+\.[ \t]*)?([^*\n]+?)(?:\*\*)?[ \t]*:?[ \t]*$/gm;
   const sections = [];
   let lastIndex = 0;
   let lastTitle = null;
@@ -25,6 +26,11 @@ function parseSections(text) {
       sections.push({
         title: lastTitle,
         content: text.slice(lastIndex, match.index).trim(),
+      });
+    } else if (match.index > 0 && text.slice(0, match.index).trim()) {
+      sections.push({
+        title: null,
+        content: text.slice(0, match.index).trim(),
       });
     }
     lastTitle = match[1].trim();
@@ -39,8 +45,7 @@ function parseSections(text) {
     });
   }
 
-  // If no ** patterns found, return raw text as one block
-  if (sections.length === 0) {
+  if (sections.length === 0 && text.trim()) {
     return [{ title: null, content: text.trim() }];
   }
 
@@ -79,9 +84,9 @@ export default function LiteratureReview({ review }) {
                   <h3 className="lit-heading" style={{ color }}>{sec.title}</h3>
                 </div>
               )}
-              <p className="lit-text" style={{ borderLeftColor: `${color}40` }}>
-                {sec.content}
-              </p>
+              <div className="lit-text markdown-body" style={{ borderLeftColor: `${color}40` }}>
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>{sec.content}</ReactMarkdown>
+              </div>
             </div>
           );
         })}

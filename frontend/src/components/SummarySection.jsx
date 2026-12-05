@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import './SummarySection.css';
 
 const FIELDS = [
@@ -10,34 +12,34 @@ const FIELDS = [
 
 function parseSummary(raw) {
   if (!raw) return {};
-  
-  // Clean up leftover ** markers like **3. or **4.
-  const cleaned = raw.replace(/\*\*\d+\.\s*/g, '').replace(/\*\*/g, '');
-  
+
   const result = {};
   const allKeys = FIELDS.map(f => f.key);
+  const matches = [];
 
-  allKeys.forEach((key, idx) => {
-    // Find where this key starts
-    const keyIndex = cleaned.toLowerCase().indexOf(key.toLowerCase());
-    if (keyIndex === -1) {
+  allKeys.forEach((key) => {
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const headingRegex = new RegExp(
+      `(?:^|\\n)\\s*(?:#{1,6}\\s+|\\*{1,2})?(?:\\d+\\.\\s*)?${escaped}(?:\\*{1,2})?\\s*[:\\-–]*`,
+      'i'
+    );
+    const match = headingRegex.exec(raw);
+    if (match) {
+      matches.push({ key, start: match.index, contentStart: match.index + match[0].length });
+    }
+  });
+
+  matches.sort((a, b) => a.start - b.start);
+
+  allKeys.forEach((key) => {
+    const idx = matches.findIndex((m) => m.key === key);
+    if (idx === -1) {
       result[key] = '';
       return;
     }
-
-    // Content starts after the key + any colon/dash/newline
-    const afterKey = cleaned.slice(keyIndex + key.length).replace(/^[\s:*\-–]+/, '');
-
-    // Find where the NEXT key starts to know where to stop
-    let endIndex = afterKey.length;
-    for (let i = idx + 1; i < allKeys.length; i++) {
-      const nextPos = afterKey.toLowerCase().indexOf(allKeys[i].toLowerCase());
-      if (nextPos !== -1 && nextPos < endIndex) {
-        endIndex = nextPos;
-      }
-    }
-
-    result[key] = afterKey.slice(0, endIndex).trim();
+    const start = matches[idx].contentStart;
+    const end = idx + 1 < matches.length ? matches[idx + 1].start : raw.length;
+    result[key] = raw.slice(start, end).trim();
   });
 
   return result;
@@ -89,9 +91,13 @@ export default function SummarySection({ summaries }) {
               <span className="summary-icon">{icon}</span>
               <span className="summary-card-title">{key}</span>
             </div>
-            <p className="summary-card-body">
-              {parsed[key] || <span style={{ color: 'var(--text-muted)' }}>Not found in summary</span>}
-            </p>
+            <div className="summary-card-body markdown-body">
+              {parsed[key] ? (
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>{parsed[key]}</ReactMarkdown>
+              ) : (
+                <span style={{ color: 'var(--text-muted)' }}>Not found in summary</span>
+              )}
+            </div>
           </div>
         ))}
       </div>

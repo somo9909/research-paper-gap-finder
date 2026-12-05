@@ -3,13 +3,16 @@ import './Analytics.css';
 
 function countMatches(text, keywords) {
   if (!text) return 0;
-  return keywords.reduce((acc, kw) => acc + (text.toLowerCase().split(kw.toLowerCase()).length - 1), 0);
+  const normalized = (typeof text === 'string' ? text : JSON.stringify(text)).toLowerCase();
+  return keywords.reduce((acc, kw) => acc + (normalized.split(kw.toLowerCase()).length - 1), 0);
 }
 
 export default function Analytics({ result }) {
   if (!result) return null;
 
-  const gapsCount = countMatches(result.research_gaps, ['gap', 'limitation', 'unexplored', 'future']);
+  const gapsCount = Array.isArray(result.research_gaps?.gaps)
+    ? result.research_gaps.gaps.length
+    : countMatches(result.research_gaps, ['gap', 'limitation', 'unexplored', 'future']);
   const thesisCount = countMatches(result.research_gaps, ['thesis', 'project idea', 'study could', 'research could']);
   const coverageScore = Math.min(100, 40 + result.paper_count * 12);
 

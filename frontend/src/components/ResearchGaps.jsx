@@ -1,4 +1,6 @@
 import React from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import './ResearchGaps.css';
 
 const GAP_CATEGORIES = [
@@ -13,7 +15,7 @@ const GAP_CATEGORIES = [
 
 function parseSections(text) {
   if (!text) return [];
-  const sectionRegex = /\*\*(?:\d+\.\s*)?(.*?)\*\*/g;
+  const sectionRegex = /^[ \t]*(?:#{1,3}[ \t]+(?:\*\*)?|\*\*)(?:\d+\.[ \t]*)?([^*\n]+?)(?:\*\*)?[ \t]*:?[ \t]*$/gm;
   const sections = [];
   let lastIndex = 0;
   let lastTitle = null;
@@ -22,6 +24,8 @@ function parseSections(text) {
   while ((match = sectionRegex.exec(text)) !== null) {
     if (lastTitle !== null) {
       sections.push({ title: lastTitle, content: text.slice(lastIndex, match.index).trim() });
+    } else if (match.index > 0 && text.slice(0, match.index).trim()) {
+      sections.push({ title: null, content: text.slice(0, match.index).trim() });
     }
     lastTitle = match[1].trim();
     lastIndex = match.index + match[0].length;
@@ -43,25 +47,97 @@ function getMeta(title) {
   return found || { icon: '📌', color: '#00d4ff' };
 }
 
-function BulletList({ text, color }) {
-  if (!text) return <p className="gap-empty">—</p>;
-  const lines = text
-    .split('\n')
-    .map(l => l.replace(/^[-*•\d.]\s*/, '').trim())
-    .filter(Boolean);
-  if (lines.length <= 1) return <p className="gap-text">{text}</p>;
-  return (
-    <ul className="gap-bullets">
-      {lines.map((l, i) => (
-        <li key={i} style={{ '--bullet-color': color }}>{l}</li>
-      ))}
-    </ul>
-  );
-}
+const SEVERITY_META = {
+  High:   { icon: '🔴', color: '#ff4d6d' },
+  Medium: { icon: '🟠', color: '#ffaa00' },
+  Low:    { icon: '🔵', color: '#00d4ff' },
+};
 
 export default function ResearchGaps({ gaps }) {
   if (!gaps) return null;
-  const sections = parseSections(gaps);
+
+  const gapArray = Array.isArray(gaps)
+    ? gaps
+    : (typeof gaps === 'object' && Array.isArray(gaps.gaps) ? gaps.gaps : null);
+
+  if (gapArray) {
+    return (
+      <section className="gaps-section">
+        <div className="section-label">AI Analysis</div>
+        <h2 className="section-title">Research Gaps & Opportunities</h2>
+        <p className="section-desc">
+          High-impact, evidence-grounded research gaps extracted from your uploaded paper(s).
+        </p>
+
+        <div className="gaps-grid">
+          {gapArray.map((item, i) => {
+            const severity = item.severity || 'Medium';
+            const sevMeta = SEVERITY_META[severity] || SEVERITY_META.Medium;
+            const catMeta = getMeta(item.category);
+            const color = item.severity ? sevMeta.color : catMeta.color;
+            const icon = item.severity ? sevMeta.icon : catMeta.icon;
+
+            const isStringEvidence = typeof item.evidence === 'string';
+            const evidenceObj = !isStringEvidence && item.evidence ? item.evidence : {};
+            const paperLabel = evidenceObj.paper && evidenceObj.paper !== 'not stated in paper' ? evidenceObj.paper : null;
+            const pageLabel = evidenceObj.page || 'not stated in paper';
+            const quoteText = isStringEvidence ? item.evidence : (evidenceObj.quote || 'not stated in paper');
+
+            return (
+              <div
+                key={i}
+                className="gap-card"
+                style={{ '--gap-color': color, animationDelay: `${i * 0.08}s` }}
+              >
+                <div className="gap-card-top">
+                  <div className="gap-icon-wrap" style={{ background: `${color}18` }}>
+                    <span className="gap-icon">{icon}</span>
+                  </div>
+                  <div className="gap-heading-group">
+                    <span className="gap-category-tag" style={{ color }}>
+                      {severity} Severity
+                    </span>
+                    <h3 className="gap-title">{item.title || 'Untitled Gap'}</h3>
+                  </div>
+                  {typeof item.verified === 'boolean' && (
+                    <span className={`gap-verify-badge ${item.verified ? 'verified' : 'unverified'}`}>
+                      {item.verified ? '✓ Verified' : '⚠ Unverified'}
+                    </span>
+                  )}
+                </div>
+
+                <div className="gap-body">
+                  <div className="gap-evidence">
+                    <div className="gap-evidence-header">
+                      <span className="gap-evidence-label">
+                        Evidence{paperLabel ? ` · ${paperLabel}` : ''}
+                      </span>
+                      {!isStringEvidence && <span className="gap-evidence-page">{pageLabel}</span>}
+                    </div>
+                    <blockquote className="gap-evidence-quote">
+                      “{quoteText}”
+                    </blockquote>
+                    {item.verification_note && (
+                      <div className="gap-verification-note">{item.verification_note}</div>
+                    )}
+                  </div>
+
+                  {item.proposed_direction && (
+                    <div className="gap-direction">
+                      <span className="gap-direction-label">Proposed Direction</span>
+                      <p className="gap-direction-text">{item.proposed_direction}</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    );
+  }
+
+  const sections = parseSections(typeof gaps === 'string' ? gaps : JSON.stringify(gaps));
 
   return (
     <section className="gaps-section">
@@ -86,8 +162,12 @@ export default function ResearchGaps({ gaps }) {
                 </div>
                 <h3 className="gap-title" style={{ color }}>{sec.title || 'Overview'}</h3>
               </div>
-              <div className="gap-body">
-                <BulletList text={sec.content} color={color} />
+              <div className="gap-body markdown-body" style={{ '--bullet-color': color }}>
+                {sec.content ? (
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{sec.content}</ReactMarkdown>
+                ) : (
+                  <p className="gap-empty">—</p>
+                )}
               </div>
             </div>
           );

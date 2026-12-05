@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import './UploadSection.css';
+import { getSessionId } from '../session';
 
 const API_BASE = 'https://research-paper-gap-finder.onrender.com';
 
@@ -30,6 +31,9 @@ export default function UploadSection({ onUpload, onAnalyzeAll, uploadedFiles, o
     try {
       await fetch(`${API_BASE}/delete/${encodeURIComponent(filename)}`, {
         method: 'DELETE',
+        headers: {
+          'X-Session-ID': getSessionId(),
+        },
       });
       onDelete(filename);
     } catch (err) {

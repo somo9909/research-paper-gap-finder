@@ -7,6 +7,7 @@ import LiteratureReview from './components/LiteratureReview';
 import ResearchGaps from './components/ResearchGaps';
 import Analytics from './components/Analytics';
 import LoadingScreen from './components/LoadingScreen';
+import { getSessionId } from './session';
 
 const API_BASE = 'https://research-paper-gap-finder.onrender.com';
 
@@ -33,37 +34,38 @@ export default function App() {
     const formData = new FormData();
     formData.append('file', file);
     try {
-  const res = await fetch(`${API_BASE}/upload`, {
-    method: "POST",
-    body: formData,
-  });
-
-  console.log("Status:", res.status);
-  console.log("OK:", res.ok);
-
-  const data = await res.json();
-  console.log(data);
-
-  if (!res.ok) {
-    throw new Error(data.error || "Upload failed");
-  }
-
-  setUploadedFiles((prev) => [...prev, data.filename]);
-
-  setSummaries((prev) => [
-    ...prev,
-    {
-      filename: data.filename,
-      summary: data.summary,
-    },
-  ]);
-
-  setActiveTab("summary");
-
-} catch (err) {
-  console.error(err);
-  alert(err.message);
-
+      const res = await fetch(`${API_BASE}/upload`, {
+        method: 'POST',
+        headers: {
+          'X-Session-ID': getSessionId(),
+        },
+        body: formData,
+      });
+      const text = await res.text();
+      let data = null;
+      try {
+        data = text ? JSON.parse(text) : null;
+      } catch {
+        data = null;
+      }
+      if (!res.ok || data?.error) {
+        const message =
+          data?.detail ||
+          data?.error ||
+          data?.message ||
+          text ||
+          `Upload failed with status ${res.status}`;
+        throw new Error(message);
+      }
+      setUploadedFiles((prev) => [...prev, data.filename]);
+      setSummaries((prev) => [...prev, { filename: data.filename, summary: data.summary }]);
+      setActiveTab('summary');
+    } catch (err) {
+      const message =
+        err.name === 'TypeError'
+          ? 'Upload failed. Make sure the backend is running at http://localhost:8000'
+          : err.message;
+      alert(message);
     } finally {
       setLoading(false);
     }
@@ -82,7 +84,12 @@ export default function App() {
       setLoadingMessage(loadingMessages[msgIdx]);
     }, 2000);
     try {
-      const res = await fetch(`${API_BASE}/analyze-all`, { method: 'POST' });
+      const res = await fetch(`${API_BASE}/analyze-all`, {
+        method: 'POST',
+        headers: {
+          'X-Session-ID': getSessionId(),
+        },
+      });
       const data = await res.json();
       setAnalysisResult(data);
       setActiveTab('analysis');

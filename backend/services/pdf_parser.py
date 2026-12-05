@@ -3,11 +3,11 @@ import fitz
 def extract_text(pdf_path):
     doc = fitz.open(pdf_path)
 
-    text = ""
+    pages = []
 
-    for page in doc:
-        text += page.get_text()
+    for page_num, page in enumerate(doc, start=1):
+        pages.append(f"[Page {page_num}]\n{page.get_text()}")
 
     doc.close()
 
-    return text
+    return "\n".join(pages)
