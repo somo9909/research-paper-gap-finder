@@ -9,7 +9,7 @@ import Analytics from './components/Analytics';
 import LoadingScreen from './components/LoadingScreen';
 import { getSessionId } from './session';
 
-const API_BASE = 'https://research-paper-gap-finder.onrender.com';
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 export default function App() {
   const [uploadedFiles, setUploadedFiles] = useState([]);

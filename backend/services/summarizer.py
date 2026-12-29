@@ -1,37 +1,74 @@
-from groq import Groq
-from services.config import GROQ_API_KEY
+import re
+import numpy as np
+from sklearn.feature_extraction.text import TfidfVectorizer
+from services.pdf_parser import parse_paper_structured
 
-client = Groq(api_key=GROQ_API_KEY)
+CONTRIBUTION_CUES = re.compile(
+    r"\b(we propose|this paper presents|our approach|novel|outperforms|achieves|accuracy|f1|iou|latency|fps|dataset|framework|architecture)\b",
+    re.I,
+)
 
 
-def summarize(text):
+def _top_sentences(records: list[dict], target_sections: set[str] | None, top_k: int = 3) -> list[str]:
+    subset = [
+        r for r in records
+        if (target_sections is None or r["section"] in target_sections)
+        and 40 <= len(r["text"]) <= 420
+    ]
+    if not subset:
+        return []
 
-    text = text[:12000]
+    texts = [r["text"] for r in subset]
+    try:
+        vec = TfidfVectorizer(stop_words="english", max_features=500)
+        tfidf = vec.fit_transform(texts)
+        scores = np.asarray(tfidf.sum(axis=1)).ravel()
+    except ValueError:
+        scores = np.ones(len(texts))
 
-    prompt = f"""
-    Summarize this research paper.
+    for idx, r in enumerate(subset):
+        if CONTRIBUTION_CUES.search(r["text"]):
+            scores[idx] *= 1.35
+        if re.search(r"\b\d+(?:\.\d+)?%", r["text"]):
+            scores[idx] *= 1.25
 
-    Include:
+    ranked_indices = np.argsort(scores)[::-1][:top_k]
+    # Keep original reading order
+    selected = [subset[i] for i in sorted(ranked_indices)]
+    return [f"{r['text']} *({r['page']})*" for r in selected]
 
-    1. Research Objective
-    2. Methodology
-    3. Key Findings
-    4. Limitations
 
-    Paper:
+def summarize_paper(file_path: str) -> str:
+    parsed = parse_paper_structured(file_path)
+    records = parsed["records"]
 
-    {text}
-    """
+    if not records:
+        return "No extractable text found in this PDF (it may be a scanned image PDF)."
 
-    response = client.chat.completions.create(
-        model="openai/gpt-oss-120b",
-        messages=[
-            {
-                "role": "user",
-                "content": prompt
-            }
-        ],
-        temperature=0.3,
-    )
+    overview = _top_sentences(records, {"Abstract", "Introduction", "Front Matter"}, top_k=2)
+    methods = _top_sentences(records, {"Methodology"}, top_k=2)
+    results = _top_sentences(records, {"Experiments & Results", "Discussion"}, top_k=2)
+    conclusions = _top_sentences(records, {"Conclusion & Future Work", "Limitations"}, top_k=2)
 
-    return response.choices[0].message.content
+    # Fallback if section headers weren't standard
+    if not (overview or methods or results):
+        general = _top_sentences(records, None, top_k=5)
+        return "### Key Highlights\n" + "\n".join(f"- {s}" for s in general)
+
+    sections = []
+    if overview:
+        sections.append("### Problem & Objective\n" + "\n".join(f"- {s}" for s in overview))
+    if methods:
+        sections.append("### Methodology\n" + "\n".join(f"- {s}" for s in methods))
+    if results:
+        sections.append("### Key Findings & Metrics\n" + "\n".join(f"- {s}" for s in results))
+    if conclusions:
+        sections.append("### Conclusions & Scope\n" + "\n".join(f"- {s}" for s in conclusions))
+
+    return "\n\n".join(sections)
+
+
+def summarize(text_or_path: str) -> str:
+    if text_or_path.lower().endswith(".pdf"):
+        return summarize_paper(text_or_path)
+    return text_or_path[:1500]

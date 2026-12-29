@@ -1,14 +1,11 @@
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI, UploadFile, File, HTTPException, Header, Depends
 from fastapi.responses import JSONResponse
-from groq import GroqError
 from pathlib import Path
-from services.pdf_parser import extract_text
-from services.summarizer import summarize
-from services.gap_finder import find_research_gaps
-from services.literature_review import generate_literature_review
+from services.summarizer import summarize_paper
+from services.gap_finder import find_gaps_for_papers
+from services.literature_review import build_literature_review
 import logging
-import os
 import uuid
 
 logger = logging.getLogger("uvicorn.error")
@@ -70,7 +67,6 @@ async def upload_pdf(
     file: UploadFile = File(...),
     session_dir: Path = Depends(get_session_dir),
 ):
-
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         return JSONResponse(
             status_code=400,
@@ -83,22 +79,13 @@ async def upload_pdf(
         with open(file_path, "wb") as buffer:
             buffer.write(await file.read())
 
-        text = extract_text(str(file_path))
-
-        summary = summarize(text)
+        summary = summarize_paper(str(file_path))
 
         return {
             "message": "File uploaded successfully",
             "filename": file_path.name,
             "summary": summary
         }
-    except GroqError as exc:
-        logger.exception("Groq API error while processing upload '%s'", file_path.name)
-        status_code = getattr(exc, "status_code", None) or 502
-        return JSONResponse(
-            status_code=status_code,
-            content={"detail": f"AI summarization failed: {exc}"}
-        )
     except Exception as exc:
         logger.exception("Unexpected error while processing upload '%s'", file_path.name)
         return JSONResponse(
@@ -109,55 +96,46 @@ async def upload_pdf(
 
 @app.post("/analyze-all")
 async def analyze_all(session_dir: Path = Depends(get_session_dir)):
+    pdf_files = [
+        file_path
+        for file_path in sorted(session_dir.iterdir())
+        if file_path.is_file() and file_path.name.lower().endswith(".pdf")
+    ]
 
-    summaries = []
-    extracted_docs = []
+    if not pdf_files:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "No PDF files found in uploads folder"}
+        )
 
-    for file_path in sorted(session_dir.iterdir()):
-
-        if not file_path.is_file() or not file_path.name.lower().endswith(".pdf"):
-            continue
-
-        text = extract_text(str(file_path))
-
-        summary = summarize(text)
-
-        summaries.append({
-            "filename": file_path.name,
-            "summary": summary
-        })
-        extracted_docs.append(f"=== Paper: {file_path.name} ===\n{text}")
-
-    if not summaries:
-        return {
-            "error": "No PDF files found in uploads folder"
+    pdf_paths = [str(p) for p in pdf_files]
+    summaries = [
+        {
+            "filename": p.name,
+            "summary": summarize_paper(str(p))
         }
-
-    combined_summaries = "\n\n".join(
-        [paper["summary"] for paper in summaries]
-    )
-    combined_texts = "\n\n".join(extracted_docs)
+        for p in pdf_files
+    ]
 
     try:
-      literature_review = generate_literature_review(
-        combined_summaries
-    )
-    except Exception as e:
-      literature_review = f"Error generating literature review: {str(e)}"
-
+        literature_review = build_literature_review(pdf_paths)
+    except Exception as exc:
+        logger.exception("Error generating literature review")
+        literature_review = f"Error generating literature review: {exc}"
 
     try:
-      research_gaps = find_research_gaps(combined_summaries, extracted_texts=combined_texts)
-    except Exception as e:
-      research_gaps = f"Error generating research gaps: {str(e)}"
+        research_gaps = find_gaps_for_papers(pdf_paths)
+    except Exception as exc:
+        logger.exception("Error generating research gaps")
+        research_gaps = f"Error generating research gaps: {exc}"
 
     return {
-    "paper_count": len(summaries),
-    "papers": summaries,
-    "literature_review": literature_review,
-    "research_gaps": research_gaps
-
+        "paper_count": len(summaries),
+        "papers": summaries,
+        "literature_review": literature_review,
+        "research_gaps": research_gaps
     }
+
 
 @app.delete("/delete/{filename}")
 async def delete_paper(

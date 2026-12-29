@@ -79,8 +79,10 @@ export default function ResearchGaps({ gaps }) {
 
             const isStringEvidence = typeof item.evidence === 'string';
             const evidenceObj = !isStringEvidence && item.evidence ? item.evidence : {};
-            const paperLabel = evidenceObj.paper && evidenceObj.paper !== 'not stated in paper' ? evidenceObj.paper : null;
-            const pageLabel = evidenceObj.page || 'not stated in paper';
+            const rawPaper = evidenceObj.paper && evidenceObj.paper !== 'not stated in paper' ? evidenceObj.paper : null;
+            const displayPaper = rawPaper ? rawPaper.replace(/\.pdf$/i, '').replace(/_/g, ' ') : null;
+            const pageLabel = evidenceObj.page;
+            const hasValidPage = pageLabel && !pageLabel.toLowerCase().includes('not stated');
             const quoteText = isStringEvidence ? item.evidence : (evidenceObj.quote || 'not stated in paper');
 
             return (
@@ -109,10 +111,12 @@ export default function ResearchGaps({ gaps }) {
                 <div className="gap-body">
                   <div className="gap-evidence">
                     <div className="gap-evidence-header">
-                      <span className="gap-evidence-label">
-                        Evidence{paperLabel ? ` · ${paperLabel}` : ''}
+                      <span className="gap-evidence-label" title={rawPaper || undefined}>
+                        Evidence{displayPaper ? ` · ${displayPaper}` : ''}
                       </span>
-                      {!isStringEvidence && <span className="gap-evidence-page">{pageLabel}</span>}
+                      {!isStringEvidence && hasValidPage && (
+                        <span className="gap-evidence-page">{pageLabel}</span>
+                      )}
                     </div>
                     <blockquote className="gap-evidence-quote">
                       “{quoteText}”
@@ -132,10 +136,10 @@ export default function ResearchGaps({ gaps }) {
               </div>
             );
           })}
-        </div>
-      </section>
-    );
-  }
+      </div>
+    </section>
+  );
+}
 
   const sections = parseSections(typeof gaps === 'string' ? gaps : JSON.stringify(gaps));
 
