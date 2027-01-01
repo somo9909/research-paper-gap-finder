@@ -10,7 +10,7 @@ WATERMARK_RE = re.compile(
     r"(authorized licensed use|licensed use limited to|ieee\s*\d+|97[89]-\d-\d+|"
     r"\$\d+\.\d{2}|©\s*\d{4}|all rights reserved|creative commons|arxiv:|"
     r"doi:\s*10\.|proceedings of|corresponding author|institute of engineering|"
-    r"management trust|download(?:ed)? on|restrictions apply)",
+    r"management trust|download(?:ed)? on|restrictions apply|ieee xplore)",
     re.I,
 )
 
