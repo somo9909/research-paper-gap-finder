@@ -1,0 +1,55 @@
+.fs-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.fs-section {
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.fs-section:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.fs-heading {
+  margin: 0 0 0.7rem;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.fs-list {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.fs-list li,
+.fs-para {
+  margin: 0;
+  color: #d7dce5;
+  font-size: 0.94rem;
+  line-height: 1.72;
+  max-width: 78ch;
+}
+
+.fs-cite {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.08rem 0.42rem;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  vertical-align: middle;
+}
