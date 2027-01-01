@@ -10,6 +10,7 @@ torch_env/
 
 # Uploads
 backend/uploads/
+backend/data/
 
 # React
 frontend/node_modules/

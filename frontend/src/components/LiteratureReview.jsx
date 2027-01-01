@@ -4,13 +4,12 @@ import remarkGfm from 'remark-gfm';
 import './LiteratureReview.css';
 
 const SECTION_COLORS = {
-  'Introduction':               '#00d4ff',
-  'Summary of Existing Research': '#7c3aed',
-  'Common Findings':            '#00ff88',
-  'Differences Between Studies':'#ffaa00',
-  'Research Gaps':              '#ff4d6d',
-  'Conclusion':                 '#e879f9',
-};
+  'What Each Paper Covers': '#38bdf8',
+  'What They Have in Common': '#a855f7',
+  'How This Analysis Works': '#34d399',
+}
+
+
 
 function parseSections(text) {
   if (!text) return [];

@@ -2,42 +2,68 @@ import React, { useState, useRef } from 'react';
 import './UploadSection.css';
 import { getSessionId } from '../session';
 
-const API_BASE = 'https://research-paper-gap-finder.onrender.com';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
-export default function UploadSection({ onUpload, onAnalyzeAll, uploadedFiles, onDelete }) {
+export default function UploadSection({ onUpload, uploadedFiles = [], onDelete }) {
   const [dragOver, setDragOver] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deletingFile, setDeletingFile] = useState(null);
-  const fileRef = useRef();
+  const fileRef = useRef(null);
 
-  const handleFile = async (file) => {
-    if (!file || file.type !== 'application/pdf') {
-      alert('Please upload a PDF file.');
+  const handleFiles = async (fileList) => {
+    const files = Array.from(fileList || []).filter(
+      (file) => file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
+    );
+
+    if (files.length === 0) {
+      alert('Please upload at least one PDF file.');
       return;
     }
+
     setUploading(true);
-    await onUpload(file);
-    setUploading(false);
+    try {
+      for (const file of files) {
+        await onUpload(file);
+      }
+    } finally {
+      setUploading(false);
+      if (fileRef.current) {
+        fileRef.current.value = '';
+      }
+    }
   };
 
   const handleDrop = (e) => {
     e.preventDefault();
     setDragOver(false);
-    handleFile(e.dataTransfer.files[0]);
+    handleFiles(e.dataTransfer.files);
   };
 
   const handleDelete = async (filename) => {
     setDeletingFile(filename);
     try {
-      await fetch(`${API_BASE}/delete/${encodeURIComponent(filename)}`, {
+      const res = await fetch(`${API_URL}/delete/${encodeURIComponent(filename)}`, {
         method: 'DELETE',
         headers: {
           'X-Session-ID': getSessionId(),
         },
       });
+
+      if (!res.ok) {
+        let message = 'Delete failed.';
+        try {
+          const data = await res.json();
+          message = data.detail || data.error || message;
+        } catch {
+          // ignore JSON parse error
+        }
+        alert(message);
+        return;
+      }
+
       onDelete(filename);
-    } catch (err) {
-      alert('Delete failed. Make sure the backend supports DELETE /delete/{filename}');
+    } catch {
+      alert('Delete failed. Make sure the backend is running and supports DELETE /delete/{filename}.');
     } finally {
       setDeletingFile(null);
     }
@@ -48,7 +74,7 @@ export default function UploadSection({ onUpload, onAnalyzeAll, uploadedFiles, o
       <div className="section-label">Step 1</div>
       <h2 className="section-title">Upload Research Papers</h2>
       <p className="section-desc">
-        Upload one or more PDF papers. Each will be summarized individually by the AI.
+        Upload one or more PDF papers. Each will be numbered and summarized individually.
       </p>
 
       <div
@@ -56,14 +82,15 @@ export default function UploadSection({ onUpload, onAnalyzeAll, uploadedFiles, o
         onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
-        onClick={() => fileRef.current.click()}
+        onClick={() => !uploading && fileRef.current?.click()}
       >
         <input
           ref={fileRef}
           type="file"
           accept=".pdf"
+          multiple
           style={{ display: 'none' }}
-          onChange={(e) => handleFile(e.target.files[0])}
+          onChange={(e) => handleFiles(e.target.files)}
         />
         <div className="drop-icon">
           {uploading ? (
@@ -77,12 +104,12 @@ export default function UploadSection({ onUpload, onAnalyzeAll, uploadedFiles, o
           )}
         </div>
         <p className="drop-title">
-          {uploading ? 'Processing paper...' : 'Drop your PDF here'}
+          {uploading ? 'Processing paper(s)...' : 'Drop your PDF(s) here'}
         </p>
         <p className="drop-sub">
-          {uploading ? 'AI is extracting and summarizing' : 'or click to browse files'}
+          {uploading ? 'Extracting and summarizing' : 'or click to browse one or multiple files'}
         </p>
-        {!uploading && <div className="drop-tag">PDF only · Max 50MB</div>}
+        {!uploading && <div className="drop-tag">PDF only · Single or multiple files · Max 50MB</div>}
       </div>
 
       {uploadedFiles.length > 0 && (
@@ -93,23 +120,26 @@ export default function UploadSection({ onUpload, onAnalyzeAll, uploadedFiles, o
             </span>
           </div>
 
-          {uploadedFiles.map((f, i) => (
-            <div key={i} className="uploaded-item">
-              <div className="uploaded-pdf-icon">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                  <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" stroke="var(--accent-rose)" strokeWidth="2" strokeLinecap="round"/>
-                  <path d="M14 2v6h6M16 13H8M16 17H8M10 9H8" stroke="var(--accent-rose)" strokeWidth="2" strokeLinecap="round"/>
-                </svg>
+          {uploadedFiles.map((file, i) => (
+            <div key={`${file}-${i}`} className="uploaded-item">
+              <div className="uploaded-item-info">
+                <span className="paper-num-badge">#{i + 1}</span>
+                <div className="uploaded-pdf-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                    <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" stroke="var(--accent-rose)" strokeWidth="2" strokeLinecap="round"/>
+                    <path d="M14 2v6h6M16 13H8M16 17H8M10 9H8" stroke="var(--accent-rose)" strokeWidth="2" strokeLinecap="round"/>
+                  </svg>
+                </div>
+                <span className="uploaded-filename" title={file}>{file}</span>
+                <span className="uploaded-status">✓ Summarized</span>
               </div>
-              <span className="uploaded-name">{f}</span>
-              <span className="uploaded-status">✓ Summarized</span>
               <button
                 className="delete-btn"
-                onClick={(e) => { e.stopPropagation(); handleDelete(f); }}
-                disabled={deletingFile === f}
+                onClick={(e) => { e.stopPropagation(); handleDelete(file); }}
+                disabled={deletingFile === file}
                 title="Delete this paper"
               >
-                {deletingFile === f ? (
+                {deletingFile === file ? (
                   <span className="delete-spinner" />
                 ) : (
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
@@ -121,18 +151,6 @@ export default function UploadSection({ onUpload, onAnalyzeAll, uploadedFiles, o
           ))}
         </div>
       )}
-
-      {uploadedFiles.length > 0 && (
-        <div className="analyze-cta">
-          <div className="cta-info">
-            <p>Ready to generate a full literature review and identify research gaps?</p>
-          </div>
-          <button className="btn-analyze" onClick={onAnalyzeAll}>
-            <span>🔬</span>
-            Analyze All Papers
-          </button>
-        </div>
-      )}
     </section>
   );
-}   
+}

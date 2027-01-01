@@ -1,106 +1,135 @@
-import React, { useState } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import './SummarySection.css';
+import { useState } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import './SummarySection.css'
+import { downloadSummaryPdf } from '../utils/exportPdf'
+
 
 const FIELDS = [
-  { key: 'Research Objective', icon: '🎯', color: 'var(--accent-primary)' },
-  { key: 'Methodology',        icon: '⚙️', color: 'var(--accent-secondary)' },
-  { key: 'Key Findings',       icon: '💡', color: 'var(--accent-green)' },
-  { key: 'Limitations',        icon: '⚠️', color: 'var(--accent-amber)' },
-];
+  { key: 'Problem & Objective', label: 'What This Paper Is About', icon: '🎯', accent: '#38bdf8' },
+  { key: 'Methodology', label: 'How They Did It', icon: '🛠️', accent: '#a855f7' },
+  { key: 'Key Findings & Metrics', label: 'Main Results', icon: '📊', accent: '#34d399' },
+  { key: 'Conclusions & Scope', label: 'Takeaways & Next Steps', icon: '🧭', accent: '#f59e0b' },
+]
 
-function parseSummary(raw) {
-  if (!raw) return {};
+function parseSummary(raw = '') {
+  if (!raw || typeof raw !== 'string') return []
 
-  const result = {};
-  const allKeys = FIELDS.map(f => f.key);
-  const matches = [];
+  const parts = raw.split(/^###\s+/m).filter(Boolean)
+  const sections = {}
 
-  allKeys.forEach((key) => {
-    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const headingRegex = new RegExp(
-      `(?:^|\\n)\\s*(?:#{1,6}\\s+|\\*{1,2})?(?:\\d+\\.\\s*)?${escaped}(?:\\*{1,2})?\\s*[:\\-–]*`,
-      'i'
-    );
-    const match = headingRegex.exec(raw);
-    if (match) {
-      matches.push({ key, start: match.index, contentStart: match.index + match[0].length });
-    }
-  });
+  for (const part of parts) {
+    const newlineIdx = part.indexOf('\n')
+    if (newlineIdx === -1) continue
+    const heading = part.slice(0, newlineIdx).replace(/\*\*/g, '').trim()
+    const body = part.slice(newlineIdx + 1).trim()
+    if (heading && body) sections[heading] = body
+  }
 
-  matches.sort((a, b) => a.start - b.start);
+  const matched = FIELDS.map((f) => ({
+    ...f,
+    content: sections[f.key] || null,
+  }))
 
-  allKeys.forEach((key) => {
-    const idx = matches.findIndex((m) => m.key === key);
-    if (idx === -1) {
-      result[key] = '';
-      return;
-    }
-    const start = matches[idx].contentStart;
-    const end = idx + 1 < matches.length ? matches[idx + 1].start : raw.length;
-    result[key] = raw.slice(start, end).trim();
-  });
+  if (!matched.some((m) => m.content)) {
+    return [
+      {
+        key: 'Key Highlights',
+        label: 'Key Highlights',
+        icon: '📄',
+        accent: '#38bdf8',
+        content: sections['Key Highlights'] || raw.trim(),
+      },
+    ]
+  }
 
-  return result;
+  return matched
 }
 
-export default function SummarySection({ summaries }) {
-  const [active, setActive] = useState(0);
+export default function SummarySection({ summaries = [] }) {
+  const [active, setActive] = useState(0)
 
   if (!summaries.length) {
     return (
-      <div className="empty-state">
-        <div className="empty-icon">📋</div>
-        <h3>No Summaries Yet</h3>
-        <p>Upload a paper to generate its AI summary.</p>
-      </div>
-    );
+      <section className="summary-section">
+        <p className="summary-empty">Upload a PDF to view its summary here.</p>
+      </section>
+    )
   }
 
-  // Clamp active index in case a paper was deleted
-  const safeActive = Math.min(active, summaries.length - 1);
-  const current = summaries[safeActive];
-  const parsed = parseSummary(current.summary);
+  const current = summaries[active] || summaries[0]
+  const cards = parseSummary(current.summary)
 
   return (
     <section className="summary-section">
-      <div className="section-label">AI Summaries</div>
-      <h2 className="section-title">Paper Summaries</h2>
-      <p className="section-desc">Structured breakdown of each uploaded research paper.</p>
+      <div className="summary-header">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', flexWrap: 'wrap' }}>
+  <div>
+    <span className="section-eyebrow">EASY SUMMARY</span>
+    <h2>Paper Summaries</h2>
+    <p>Key points from your uploaded paper, organized for quick reading.</p>
+  </div>
+  <button
+    onClick={() => downloadSummaryPdf(summaries)}
+    style={{
+      padding: '0.55rem 1.05rem',
+      borderRadius: '10px',
+      border: '1px solid rgba(56, 189, 248, 0.4)',
+      background: 'rgba(56, 189, 248, 0.14)',
+      color: '#e0f2fe',
+      fontSize: '0.86rem',
+      fontWeight: 600,
+      cursor: 'pointer',
+    }}
+  >
+    ⬇ Download Summary PDF
+  </button>
+</div>
+
+        <span className="section-eyebrow">EASY SUMMARY</span>
+        <h2>Paper Summaries</h2>
+        <p>Key points from your uploaded paper, organized for quick reading.</p>
+      </div>
 
       {summaries.length > 1 && (
         <div className="paper-tabs">
-          {summaries.map((s, i) => (
+          {summaries.map((paper, idx) => (
             <button
-              key={i}
-              className={`paper-tab ${safeActive === i ? 'active' : ''}`}
-              onClick={() => setActive(i)}
+              key={paper.filename || idx}
+              className={`paper-tab ${idx === active ? 'active' : ''}`}
+              onClick={() => setActive(idx)}
+              title={paper.filename}
             >
-              <span className="paper-tab-num">{i + 1}</span>
-              {s.filename.length > 20 ? s.filename.slice(0, 20) + '…' : s.filename}
+              {paper.filename}
             </button>
           ))}
         </div>
       )}
 
-      <div className="summary-grid">
-        {FIELDS.map(({ key, icon, color }) => (
-          <div key={key} className="summary-card" style={{ '--card-accent': color }}>
-            <div className="summary-card-header">
-              <span className="summary-icon">{icon}</span>
-              <span className="summary-card-title">{key}</span>
-            </div>
+      <div className="summary-feed">
+        {cards.map((card) => (
+          <article
+            key={card.key}
+            className="summary-card"
+            style={{ '--card-accent': card.accent }}
+          >
+            <header className="summary-card-header">
+              <span className="summary-card-icon">{card.icon}</span>
+              <h3>{card.label}</h3>
+            </header>
+
             <div className="summary-card-body markdown-body">
-              {parsed[key] ? (
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{parsed[key]}</ReactMarkdown>
+              {card.content ? (
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                  {card.content}
+                </ReactMarkdown>
               ) : (
-                <span style={{ color: 'var(--text-muted)' }}>Not found in summary</span>
+                <p className="summary-missing">No clear section found in this paper.</p>
               )}
             </div>
-          </div>
+          </article>
         ))}
       </div>
     </section>
-  );
+  )
 }
